@@ -179,8 +179,11 @@ Les deux suites tournent automatiquement à chaque push/PR via GitHub Actions
 ## Déploiement
 
 `render.yaml` définit un Blueprint Render : un service web Docker pour le
-serveur, un site statique pour le client, et une base Postgres gratuite,
-reliés entre eux par des variables d'environnement. Les secrets (Firebase,
+serveur et un site statique pour le client, reliés entre eux par des variables
+d'environnement. La base Postgres est hébergée ailleurs (par exemple Neon, offre
+gratuite), car le Postgres gratuit de Render est supprimé 30 jours après sa
+création : sa chaîne de connexion va dans `DATABASE_URL`, et le serveur crée le
+schéma à son démarrage. Les secrets (Firebase,
 SMTP) sont volontairement absents du blueprint et doivent être renseignés
 manuellement depuis le dashboard Render une fois le blueprint appliqué. Voir
 les commentaires en tête de `render.yaml` pour la marche à suivre exacte.

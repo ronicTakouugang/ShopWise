@@ -1,5 +1,7 @@
-# Blueprint Render : déploie le serveur Flask (web service Docker), le client
-# Angular (static site) et une base Postgres, tous sur le free tier.
+# Blueprint Render : déploie le serveur Flask (web service Docker) et le client
+# Angular (static site), tous deux sur le free tier. La base Postgres est hébergée
+# ailleurs (ex: Neon, offre gratuite) : le Postgres gratuit de Render est supprimé
+# 30 jours après sa création.
 # Doc : https://render.com/docs/blueprint-spec
 #
 # À faire une fois le blueprint appliqué (dashboard Render) :
@@ -7,14 +9,8 @@
 #   sont des secrets, ils ne doivent jamais être committés dans ce fichier.
 #   SENTRY_DSN est optionnel : sans lui, le monitoring d'erreurs reste désactivé,
 #   le reste de l'app n'est pas affecté.
-# - Le Postgres free tier de Render expire après 90 jours d'inactivité : le
-#   recréer (et remettre à jour DATABASE_URL) si besoin.
-databases:
-  - name: shopwise-db
-    plan: free
-    databaseName: shopwise
-    user: shopwise
-
+# - DATABASE_URL : la chaîne de connexion de la base Postgres (celle que donne
+#   Neon, avec ?sslmode=require). Le serveur crée le schéma à son démarrage.
 services:
   - type: web
     name: shopwise-server
@@ -23,10 +19,9 @@ services:
     dockerContext: ./server
     plan: free
     envVars:
+      # Base Postgres externe (ex: Neon) : chaîne de connexion à renseigner à la main.
       - key: DATABASE_URL
-        fromDatabase:
-          name: shopwise-db
-          property: connectionString
+        sync: false
       - key: FLASK_SECRET_KEY
         generateValue: true
       - key: SESSION_COOKIE_SECURE

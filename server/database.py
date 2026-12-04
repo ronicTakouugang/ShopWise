@@ -2,8 +2,8 @@
 Connexion à la base de données de l'application et création de son schéma.
 
 Deux moteurs supportés : SQLite en local (par défaut) et Postgres en production
-(quand config.DATABASE_URL est défini, ex: fourni automatiquement par l'addon
-Postgres de Render). Ce module ne contient aucune logique métier : uniquement
+(quand config.DATABASE_URL est défini, ex: la chaîne de connexion d'une base
+Neon). Ce module ne contient aucune logique métier : uniquement
 l'ouverture de connexion et la définition des tables. Les requêtes
 SELECT/INSERT/UPDATE/DELETE vivent dans repositories/, jamais ici.
 
@@ -22,9 +22,16 @@ En pratique, persist_articles() (appelée après chaque recherche, jusqu'à ~180
 lignes) sans pool a fait dépasser le timeout gunicorn de 60s en production - le
 pool réutilise des connexions déjà établies au lieu d'en ouvrir une nouvelle
 à chaque fois.
+
+Les Postgres serverless comme Neon mettent la base en veille après quelques
+minutes sans requête et ferment alors les connexions ouvertes : une connexion
+restée au repos dans le pool est donc testée avant d'être resservie (voir
+_checkout).
 """
 import logging
 import sqlite3
+import time
+import weakref
 from datetime import datetime, timedelta
 
 import config
@@ -47,6 +54,41 @@ def _get_pg_pool():
             1, 5, config.DATABASE_URL, cursor_factory=psycopg2.extras.RealDictCursor
         )
     return _pg_pool
+
+
+# Une connexion restée au repos plus longtemps que ça est testée (SELECT 1) avant
+# d'être resservie. Neon (offre gratuite) met la base en veille après 5 minutes sans
+# requête et ferme alors les connexions ouvertes : sans ce test, la première requête
+# après une pause tomberait sur une connexion morte. Une connexion rendue au pool il y
+# a moins d'une minute est forcément encore ouverte : pas de test, donc pas d'aller-
+# retour réseau en plus pendant une rafale de requêtes (ex: persist_articles()).
+_IDLE_CHECK_SECONDS = 60
+_last_returned = weakref.WeakKeyDictionary()  # connexion psycopg2 -> time.monotonic() de son retour au pool
+
+
+def _checkout(pool):
+    """Prend une connexion dans le pool, et la remplace si elle a été coupée pendant une pause."""
+    import psycopg2
+
+    raw_connection = pool.getconn()
+    returned_at = _last_returned.get(raw_connection)
+    if returned_at is not None and time.monotonic() - returned_at < _IDLE_CHECK_SECONDS:
+        return raw_connection
+    try:
+        with raw_connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        raw_connection.rollback()
+        return raw_connection
+    except psycopg2.Error:
+        logging.info("Connexion Postgres coupée pendant une pause : remplacée par une neuve.")
+        pool.putconn(raw_connection, close=True)
+        return pool.getconn()
+
+
+def _checkin(pool, raw_connection) -> None:
+    """Rend une connexion au pool en notant l'heure, pour _checkout()."""
+    _last_returned[raw_connection] = time.monotonic()
+    pool.putconn(raw_connection)
 
 
 class _PostgresConnection:
@@ -74,7 +116,7 @@ class _PostgresConnection:
         self._raw.rollback()
 
     def close(self):
-        self._pool.putconn(self._raw)
+        _checkin(self._pool, self._raw)
 
     def __enter__(self):
         return self
@@ -84,7 +126,7 @@ class _PostgresConnection:
             self._raw.commit()
         else:
             self._raw.rollback()
-        self._pool.putconn(self._raw)
+        _checkin(self._pool, self._raw)
 
 
 def get_connection():
@@ -95,8 +137,7 @@ def get_connection():
     """
     if IS_POSTGRES:
         pool = _get_pg_pool()
-        raw_connection = pool.getconn()
-        return _PostgresConnection(raw_connection, pool)
+        return _PostgresConnection(_checkout(pool), pool)
 
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
