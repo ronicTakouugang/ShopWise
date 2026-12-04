@@ -17,7 +17,7 @@ from repositories import (
     subscriptions_repository,
 )
 from scrapers.auchan_scraper import scrape_auchan
-from scrapers.glotehlo_scraper import scrape_glotelho
+from scrapers.glotelho_scraper import scrape_glotelho
 from scrapers.leclerc_scraper import scrape_leclerc
 from scrapers.materielnet_scraper import scrape_materielnet
 from utils import extract_price, format_price
@@ -28,7 +28,7 @@ from utils import extract_price, format_price
 # ajouterait trop de volume. Pour cette source, on se contente du dernier prix connu
 # (mis à jour uniquement quand l'utilisateur relance une recherche manuelle).
 _LIVE_RECHECK_SCRAPERS = {
-    "Glotehlo": scrape_glotelho,
+    "Glotelho": scrape_glotelho,
     "E.Leclerc": scrape_leclerc,
     "Auchan": scrape_auchan,
     "Materiel.net": scrape_materielnet,

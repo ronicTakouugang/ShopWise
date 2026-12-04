@@ -1,7 +1,9 @@
 """
-Tests du pool Postgres de database.py : une connexion restée au repos est testée avant d'être
-resservie, et remplacée si la base l'a coupée pendant une pause (mise en veille de Neon).
-Pas de vraie base : le pool et les connexions sont simulés.
+Tests de database.py.
+- Le pool Postgres : une connexion restée au repos est testée avant d'être resservie, et
+  remplacée si la base l'a coupée pendant une pause (mise en veille de Neon). Pas de vraie
+  base : le pool et les connexions sont simulés.
+- L'initialisation, sur une base SQLite temporaire : correction de l'ancien libellé "Glotehlo".
 """
 import time
 
@@ -95,3 +97,23 @@ def test_returning_a_connection_records_when():
 
     assert pool.idle == [connection]
     assert time.monotonic() - database._last_returned[connection] < 1
+
+
+def test_initialize_database_fixes_the_old_glotelho_label(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "IS_POSTGRES", False)
+    monkeypatch.setattr(database, "DATABASE_PATH", str(tmp_path / "shopwise.db"))
+    database.initialize_database()
+    with database.get_connection() as connection:
+        connection.execute("INSERT INTO articles (productURL, source) VALUES (?, ?)", ("https://a", "Glotehlo"))
+        connection.execute("INSERT INTO articles (productURL, source) VALUES (?, ?)", ("https://b", "Amazon"))
+        connection.execute(
+            "INSERT INTO favorites (email, productURL, source) VALUES (?, ?, ?)", ("a@b.c", "https://a", "Glotehlo")
+        )
+
+    database.initialize_database()
+
+    with database.get_connection() as connection:
+        articles = {r["productURL"]: r["source"] for r in connection.execute("SELECT productURL, source FROM articles")}
+        favorite = connection.execute("SELECT source FROM favorites").fetchone()["source"]
+    assert articles == {"https://a": "Glotelho", "https://b": "Amazon"}
+    assert favorite == "Glotelho"

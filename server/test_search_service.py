@@ -96,8 +96,8 @@ class TestDoSearch:
         ]
         mock_glotelho.return_value = [
             # Doublon exact de productURL : ne doit apparaître qu'une fois.
-            {"description": "casque bluetooth", "price": "45 €", "productURL": "https://dup", "source": "Glotehlo"},
-            {"description": "casque bluetooth pas cher", "price": "20 €", "productURL": "https://cheap", "source": "Glotehlo"},
+            {"description": "casque bluetooth", "price": "45 €", "productURL": "https://dup", "source": "Glotelho"},
+            {"description": "casque bluetooth pas cher", "price": "20 €", "productURL": "https://cheap", "source": "Glotelho"},
         ]
         mock_materielnet.return_value = []
         mock_leclerc.return_value = []
@@ -119,7 +119,7 @@ class TestDoSearch:
         self, mock_amazon, mock_glotelho, mock_materielnet, mock_leclerc, mock_auchan, mock_persist
     ):
         mock_amazon.side_effect = RuntimeError("boom")
-        mock_glotelho.return_value = [{"description": "x", "price": "10 €", "productURL": "https://ok", "source": "Glotehlo"}]
+        mock_glotelho.return_value = [{"description": "x", "price": "10 €", "productURL": "https://ok", "source": "Glotelho"}]
         mock_materielnet.return_value = []
         mock_leclerc.return_value = []
         mock_auchan.return_value = []

@@ -180,6 +180,15 @@ def _ensure_product_group_id_column(connection) -> None:
         connection.execute("ALTER TABLE articles ADD COLUMN product_group_id INTEGER")
 
 
+def _fix_glotelho_label(connection) -> None:
+    """
+    Les premières versions du scraper Glotelho étiquetaient ses produits "Glotehlo" (faute
+    de frappe). Corrige ce libellé dans les lignes déjà enregistrées ; sans effet ensuite.
+    """
+    for table in ("articles", "favorites"):
+        connection.execute(f"UPDATE {table} SET source = ? WHERE source = ?", ("Glotelho", "Glotehlo"))
+
+
 def initialize_database() -> None:
     """Crée toutes les tables de l'application si elles n'existent pas déjà."""
     # SERIAL (Postgres) et INTEGER PRIMARY KEY AUTOINCREMENT (SQLite) sont les deux
@@ -298,6 +307,7 @@ def initialize_database() -> None:
                     date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            _fix_glotelho_label(connection)
             connection.commit()
         logging.info("Base de données initialisée avec succès (%s).", "Postgres" if IS_POSTGRES else "SQLite")
     except Exception as e:

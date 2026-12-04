@@ -86,7 +86,7 @@ def parse_hits(hits, seen):
                     "productURL": product_url,
                     "imageURL": image_url,
                     "sourceLogo": "https://glotelho.cm/media/favicon/default/favicon-glotelho.png",
-                    "source": "Glotehlo",
+                    "source": "Glotelho",
                 })
         except Exception as e:
             logging.error(f"Erreur d'extraction : {e}")

@@ -16,7 +16,7 @@ from repositories import (
 )
 from scrapers.amazon_scraper import scrape_amazon
 from scrapers.auchan_scraper import scrape_auchan
-from scrapers.glotehlo_scraper import scrape_glotelho
+from scrapers.glotelho_scraper import scrape_glotelho
 from scrapers.leclerc_scraper import scrape_leclerc
 from scrapers.materielnet_scraper import scrape_materielnet
 from utils import extract_price, normalize_text
@@ -188,7 +188,7 @@ def do_search(query: str) -> list:
             results_by_source[source_name] = []
 
         amazon_records = results_by_source.get("Amazon", [])
-        glotehlo_records = results_by_source.get("Glotelho", [])
+        glotelho_records = results_by_source.get("Glotelho", [])
         materielnet_records = results_by_source.get("Materiel.net", [])
         leclerc_records = results_by_source.get("Leclerc", [])
         auchan_records = results_by_source.get("Auchan", [])
@@ -197,7 +197,7 @@ def do_search(query: str) -> list:
         # il se terminera de lui-même et sera simplement ignoré.
         executor.shutdown(wait=False)
 
-    combined_results = amazon_records + glotehlo_records + materielnet_records + leclerc_records + auchan_records
+    combined_results = amazon_records + glotelho_records + materielnet_records + leclerc_records + auchan_records
 
     filtered_results = []
     seen_urls = set()

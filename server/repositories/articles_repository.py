@@ -81,7 +81,7 @@ def get_alternatives(product_url: str) -> list:
 
 def get_price_stats_by_source() -> list:
     """
-    Retourne, pour chaque source (Amazon, Glotehlo, ...), le nombre de produits suivis
+    Retourne, pour chaque source (Amazon, Glotelho, ...), le nombre de produits suivis
     et le prix moyen/min/max. Exclut les prix invraisemblables (voir MAX_PLAUSIBLE_PRICE_EUR).
     """
     with get_connection() as connection:

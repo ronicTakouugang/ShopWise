@@ -50,22 +50,22 @@ class TestGetCurrentPrice:
     @patch("services.price_alert_service.articles_repository")
     def test_live_recheck_finds_matching_product_and_returns_new_price(self, mock_articles_repo):
         mock_articles_repo.get_article_by_url.return_value = {
-            "source": "Glotehlo", "description": "produit", "last_price": 42.0
+            "source": "Glotelho", "description": "produit", "last_price": 42.0
         }
         mock_scraper = MagicMock(return_value=[
             {"productURL": "https://other", "price": "99 €"},
             {"productURL": "https://x", "price": "30 €"},
         ])
-        with patch.dict(price_alert_service._LIVE_RECHECK_SCRAPERS, {"Glotehlo": mock_scraper}):
+        with patch.dict(price_alert_service._LIVE_RECHECK_SCRAPERS, {"Glotelho": mock_scraper}):
             assert price_alert_service.get_current_price("https://x") == 30.0
 
     @patch("services.price_alert_service.articles_repository")
     def test_live_recheck_product_not_found_falls_back_to_last_price(self, mock_articles_repo):
         mock_articles_repo.get_article_by_url.return_value = {
-            "source": "Glotehlo", "description": "produit", "last_price": 42.0
+            "source": "Glotelho", "description": "produit", "last_price": 42.0
         }
         mock_scraper = MagicMock(return_value=[])
-        with patch.dict(price_alert_service._LIVE_RECHECK_SCRAPERS, {"Glotehlo": mock_scraper}):
+        with patch.dict(price_alert_service._LIVE_RECHECK_SCRAPERS, {"Glotelho": mock_scraper}):
             assert price_alert_service.get_current_price("https://x") == 42.0
 
     @patch("services.price_alert_service.articles_repository")
