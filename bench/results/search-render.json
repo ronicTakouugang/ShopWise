@@ -1,0 +1,144 @@
+{
+  "what": "GET /search?query=... : une recherche par requête nouvelle pour le serveur, puis la première relancée (cache)",
+  "run": {
+    "date": "2026-12-04",
+    "base": "https://shopwise-server-oioj.onrender.com"
+  },
+  "warmup_seconds": 15.46,
+  "median_seconds": 12.46,
+  "min_seconds": 10.13,
+  "max_seconds": 20.1,
+  "runs": [
+    {
+      "query": "casque bluetooth",
+      "seconds": 13.62,
+      "results": 289,
+      "by_source": {
+        "Glotehlo": 120,
+        "Auchan": 41,
+        "Amazon": 32,
+        "Materiel.net": 96
+      }
+    },
+    {
+      "query": "souris sans fil",
+      "seconds": 15.87,
+      "results": 336,
+      "by_source": {
+        "Glotehlo": 120,
+        "E.Leclerc": 32,
+        "Auchan": 56,
+        "Amazon": 32,
+        "Materiel.net": 96
+      }
+    },
+    {
+      "query": "clavier mécanique",
+      "seconds": 11.92,
+      "results": 297,
+      "by_source": {
+        "E.Leclerc": 32,
+        "Amazon": 32,
+        "Auchan": 17,
+        "Glotehlo": 120,
+        "Materiel.net": 96
+      }
+    },
+    {
+      "query": "ssd 1to",
+      "seconds": 11.59,
+      "results": 208,
+      "by_source": {
+        "E.Leclerc": 32,
+        "Auchan": 44,
+        "Materiel.net": 28,
+        "Glotehlo": 72,
+        "Amazon": 32
+      }
+    },
+    {
+      "query": "écran 27 pouces",
+      "seconds": 14.04,
+      "results": 247,
+      "by_source": {
+        "E.Leclerc": 30,
+        "Auchan": 30,
+        "Glotehlo": 120,
+        "Amazon": 32,
+        "Materiel.net": 35
+      }
+    },
+    {
+      "query": "chargeur usb c",
+      "seconds": 12.82,
+      "results": 296,
+      "by_source": {
+        "Amazon": 32,
+        "Glotehlo": 120,
+        "E.Leclerc": 31,
+        "Auchan": 58,
+        "Materiel.net": 55
+      }
+    },
+    {
+      "query": "enceinte portable",
+      "seconds": 10.13,
+      "results": 309,
+      "by_source": {
+        "E.Leclerc": 32,
+        "Glotehlo": 120,
+        "Amazon": 16,
+        "Auchan": 51,
+        "Materiel.net": 90
+      }
+    },
+    {
+      "query": "disque dur externe",
+      "seconds": 12.09,
+      "results": 310,
+      "by_source": {
+        "Glotehlo": 120,
+        "E.Leclerc": 32,
+        "Materiel.net": 96,
+        "Auchan": 30,
+        "Amazon": 32
+      }
+    },
+    {
+      "query": "webcam hd",
+      "seconds": 11.1,
+      "results": 249,
+      "by_source": {
+        "Amazon": 32,
+        "E.Leclerc": 32,
+        "Auchan": 22,
+        "Glotehlo": 120,
+        "Materiel.net": 43
+      }
+    },
+    {
+      "query": "tapis de souris",
+      "seconds": 20.1,
+      "results": 345,
+      "by_source": {
+        "E.Leclerc": 32,
+        "Auchan": 60,
+        "Materiel.net": 96,
+        "Glotehlo": 61,
+        "Amazon": 96
+      }
+    }
+  ],
+  "cache_hit": {
+    "query": "casque bluetooth",
+    "seconds": 0.85,
+    "results": 289,
+    "by_source": {
+      "Glotehlo": 120,
+      "Auchan": 41,
+      "Amazon": 32,
+      "Materiel.net": 96
+    }
+  },
+  "stored": null
+}
