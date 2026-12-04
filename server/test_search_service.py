@@ -4,6 +4,8 @@ mockés : aucune requête réseau ni écriture en base ici.
 """
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 from services import search_service
 
 
@@ -30,6 +32,90 @@ class TestComputeDealAttributes:
     def test_no_query_gives_zero_relevance(self):
         result = search_service.compute_deal_attributes({"price": "10 €", "description": "produit"}, query="")
         assert result["relevance_score"] == 0
+
+
+class TestWordMatching:
+    """Un mot de la recherche compte s'il figure en entier dans le titre, au pluriel près."""
+
+    def test_casquette_does_not_count_as_casque(self):
+        result = search_service.compute_deal_attributes(
+            {"price": "10 €", "description": "Casquette FC Bayern München"}, query="casque"
+        )
+        # Aucun point de correspondance : il ne reste que le bonus du prix valide (1,5).
+        assert result["relevance_score"] == 1.5
+
+    @pytest.mark.parametrize("query, title, score", [
+        # 1 (le titre commence par le mot) + 5 (tous les mots trouvés) + 1,5 (prix valide)
+        ("casque", "CASQUES sans fil", 7.5),
+        ("casques", "Casque Bluetooth", 7.5),
+        ("jeu", "Jeux de société", 7.5),
+        ("télé", "Télé 4K 55 pouces", 7.5),
+        # Pas en tête du titre : pas de bonus de 1
+        ("casque", "Mini-casque filaire", 6.5),
+        ("ecran", "Support d'Écran mural", 6.5),
+        ("casque bluetooth", "Casque audio sans fil", 1 + 2.5 + 1.5),
+    ])
+    def test_whole_words_ignoring_plural_accents_case_and_punctuation(self, query, title, score):
+        result = search_service.compute_deal_attributes({"price": "10 €", "description": title}, query=query)
+        assert result["relevance_score"] == score
+
+    def test_a_word_inside_another_word_does_not_count(self):
+        result = search_service.compute_deal_attributes(
+            {"price": "10 €", "description": "Adjustable standing desk"}, query="table"
+        )
+        assert result["relevance_score"] == 1.5
+
+
+def _offer(description, url):
+    return {"description": description, "price": "20 €", "productURL": url, "source": "Glotelho"}
+
+
+class TestRankResults:
+    def test_drops_false_friends_when_the_word_is_mostly_found_whole(self):
+        results = search_service.rank_results([
+            _offer("Casque Bluetooth JBL Tune 520BT", "https://a"),
+            _offer("Casque audio filaire", "https://b"),
+            _offer("Casque gaming avec micro", "https://c"),
+            _offer("Casquette FC Bayern München", "https://d"),
+            _offer("Masque visage à l'argile", "https://e"),
+            # Aucun mot de la recherche : gardé (Amazon répond en anglais, Materiel.net
+            # ne donne souvent que la marque et le modèle).
+            _offer("Sony WH-1000XM5 Wireless Headphones", "https://f"),
+        ], "casque")
+        assert [r["productURL"] for r in results] == ["https://a", "https://b", "https://c", "https://f"]
+
+    def test_loose_words_keep_their_lookalikes(self):
+        # « télé » figure surtout sous une forme voisine dans ces titres : sans doute une
+        # abréviation, les téléviseurs restent et comptent comme correspondances.
+        results = search_service.rank_results([
+            _offer("Téléviseur Samsung 43 pouces", "https://a"),
+            _offer("Télévision LG OLED 55 pouces", "https://b"),
+            _offer("Meuble télé chêne", "https://c"),
+        ], "télé")
+        # Tous les mots trouvés (5) + prix valide (1,5), plus 1 si le titre commence par le mot
+        assert [r["relevance_score"] for r in results] == [7.5, 7.5, 6.5]
+
+    def test_typos_count_as_loose_words(self):
+        results = search_service.rank_results([
+            _offer("Casque Bluetooth JBL Tune 520BT", "https://a"),
+            _offer("Casque audio filaire", "https://b"),
+        ], "casqie")
+        assert [r["relevance_score"] for r in results] == [7.5, 7.5]
+
+    def test_short_query_words_have_no_lookalikes(self):
+        # Moins de 4 lettres : « Sacoche » reste pour « sac », « Decathlon » pour « de ».
+        sacs = search_service.rank_results([
+            _offer("Sac à dos 20 L", "https://a"),
+            _offer("Sac de couchage", "https://b"),
+            _offer("Sacoche pour ordinateur portable", "https://c"),
+        ], "sac")
+        assert len(sacs) == 3
+        helmets = search_service.rank_results([
+            _offer("Casque de moto intégral", "https://a"),
+            _offer("Gants de moto", "https://b"),
+            _offer("Decathlon helmet", "https://c"),
+        ], "casque de moto")
+        assert len(helmets) == 3
 
 
 class TestPersistArticles:

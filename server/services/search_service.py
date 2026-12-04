@@ -3,6 +3,7 @@ Recherche de produits : orchestration des scrapers, calcul de pertinence,
 cache court, persistance du catalogue, et marquage favoris/abonnements.
 """
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait as futures_wait
@@ -44,9 +45,99 @@ SEARCH_CACHE_TTL_SECONDS = 600  # 10 minutes
 _search_cache = {}
 _search_cache_lock = threading.Lock()
 
+# Correspondance entre les mots de la recherche et le titre d'un produit.
+# Les moteurs des sites tolèrent les débuts de mot et les fautes de frappe : pour
+# « casque », Glotelho renvoie aussi des casquettes et des masques. Un mot de la
+# recherche compte donc s'il figure en entier dans le titre, au pluriel près ; une
+# forme voisine (voir _looks_like) ne compte que pour les mots que les résultats
+# emploient surtout sous cette forme (voir _loose_words).
+# Les mots de moins de 4 lettres n'ont pas de forme voisine : trop de mots plus longs
+# leur sont liés (« sac », « sacoche ») ou n'en diffèrent que d'une lettre.
+MIN_LOOKALIKE_LENGTH = 4
 
-def compute_deal_attributes(record: dict, query: str = "") -> dict:
-    """Calcule et ajoute les attributs de l'offre et le score de pertinence composite."""
+
+def _words(text) -> list:
+    """
+    Mots d'un texte, sans accents ni majuscules, coupés aussi sur la ponctuation :
+    « L'écran Anti-Reflet » -> ['l', 'ecran', 'anti', 'reflet'].
+    """
+    return normalize_text(re.sub(r"[^\w\s]", " ", str(text or ""))).split()
+
+
+def _same_word(query_word: str, word: str) -> bool:
+    """Même mot, au pluriel près : casque/casques, jeu/jeux."""
+    return (
+        word == query_word
+        or word in (query_word + "s", query_word + "x")
+        or query_word in (word + "s", word + "x")
+    )
+
+
+def _looks_like(query_word: str, word: str) -> bool:
+    """
+    Forme voisine d'un mot de la recherche : un mot plus long qui commence par lui
+    (« casquette » pour « casque »), ou un mot de même longueur à une lettre près
+    (« masque »).
+    """
+    if len(query_word) < MIN_LOOKALIKE_LENGTH:
+        return False
+    if word.startswith(query_word):
+        return True
+    return len(word) == len(query_word) and sum(a != b for a, b in zip(word, query_word)) == 1
+
+
+def _match(query_word: str, words: list) -> str | None:
+    """
+    "whole" si le mot de la recherche figure dans le titre (au pluriel près), "near"
+    s'il n'y figure que sous une forme voisine, None sinon.
+    """
+    if any(_same_word(query_word, w) for w in words):
+        return "whole"
+    if any(_looks_like(query_word, w) for w in words):
+        return "near"
+    return None
+
+
+def _loose_words(query_words: list, titles: list) -> set:
+    """
+    Mots de la recherche que les résultats contiennent plus souvent sous une forme
+    voisine qu'en entier : une abréviation (« télé » : téléviseur, téléphone,
+    télécommande) ou une faute de frappe. Pour eux, une forme voisine compte comme une
+    correspondance. Sur une vraie recherche « casque », c'est l'inverse : le mot entier
+    dans 170 titres, une forme voisine seulement dans 14 (casquette, masque).
+    titles : les mots de chaque titre, découpés par _words.
+    """
+    loose = set()
+    for query_word in query_words:
+        kinds = [_match(query_word, words) for words in titles]
+        near, whole = kinds.count("near"), kinds.count("whole")
+        if near and near >= whole:
+            loose.add(query_word)
+    return loose
+
+
+def _found(query_word: str, words: list, loose_words) -> bool:
+    kind = _match(query_word, words)
+    return kind == "whole" or (kind == "near" and query_word in loose_words)
+
+
+def _is_false_friend(words: list, query_words: list, loose_words) -> bool:
+    """
+    Vrai quand aucun mot de la recherche ne figure dans le titre, sauf sous une forme
+    voisine : « Casquette FC Bayern » ou « Masque visage » pour « casque ». Un titre qui
+    n'a aucun mot de la recherche est gardé : Amazon répond en anglais (« Headphones »)
+    et Materiel.net ne donne souvent que la marque et le modèle (« Corsair HS35 »).
+    """
+    if any(_found(q, words, loose_words) for q in query_words):
+        return False
+    return any(_match(q, words) == "near" for q in query_words)
+
+
+def compute_deal_attributes(record: dict, query: str = "", loose_words=frozenset()) -> dict:
+    """
+    Calcule et ajoute les attributs de l'offre et le score de pertinence composite.
+    loose_words : voir _loose_words, calculés sur l'ensemble des résultats.
+    """
     num_price = extract_price(str(record.get("price", "")))
     # Remplacer Infinity par une valeur numérique finie très élevée pour le JSON
     if num_price == float('inf'):
@@ -57,16 +148,16 @@ def compute_deal_attributes(record: dict, query: str = "") -> dict:
     # Calcul de la pertinence
     relevance_score = 0
     if query:
-        query_words = normalize_text(query).lower().split()
-        description = normalize_text(record.get("description", "")).lower()
+        query_words = _words(query)
+        words = _words(record.get("description", ""))
 
-        # 1. Correspondance textuelle (Score de base)
+        # 1. Correspondance textuelle (Score de base) : mots entiers, au pluriel près
         matches = 0
-        for word in query_words:
-            if word in description:
+        for query_word in query_words:
+            if _found(query_word, words, loose_words):
                 matches += 1
-                # Bonus si le mot est au début de la description
-                if description.startswith(word):
+                # Bonus si le titre commence par ce mot
+                if _found(query_word, words[:1], loose_words):
                     relevance_score += 1.0
 
         # Score basé sur le ratio de mots trouvés
@@ -147,10 +238,69 @@ def persist_articles(records: list) -> None:
         logging.error("Erreur lors de la persistance des articles: %s", e)
 
 
+def rank_results(records: list, query: str) -> list:
+    """
+    Dédoublonne les résultats bruts des sites, écarte les faux amis (voir
+    _is_false_friend), calcule les attributs de chaque offre et trie par pertinence
+    décroissante, puis par prix croissant.
+    """
+    candidates = []
+    seen_urls = set()
+    for record in records:
+        try:
+            # Suppression du filtrage strict sur le prix pour permettre l'affichage de tous les produits
+            # On s'assure juste que les clés minimales existent
+            if not record.get("description"):
+                continue
+
+            product_url = record.get("productURL", "").strip()
+            if product_url:
+                if product_url in seen_urls:
+                    continue
+                seen_urls.add(product_url)
+
+            candidates.append(record)
+        except Exception as e:
+            logging.warning("Erreur lors du traitement d'un résultat : %s", e)
+            continue
+
+    query_words = _words(query)
+    titles = [_words(record.get("description")) for record in candidates]
+    loose_words = _loose_words(query_words, titles)
+
+    filtered_results = []
+    false_friends = 0
+    for record, words in zip(candidates, titles):
+        try:
+            if _is_false_friend(words, query_words, loose_words):
+                false_friends += 1
+                continue
+            filtered_results.append(compute_deal_attributes(record, query, loose_words))
+        except Exception as e:
+            logging.warning("Erreur lors du traitement d'un résultat : %s", e)
+            continue
+    if false_friends:
+        logging.info(
+            "%d résultat(s) écarté(s) pour '%s' : les mots de la recherche n'y figurent "
+            "que sous une forme voisine.", false_friends, query
+        )
+
+    try:
+        # Tri par pertinence décroissante d'abord, puis par prix croissant
+        return sorted(
+            filtered_results,
+            key=lambda r: (-r.get("relevance_score", 0), r.get("numeric_price", float('inf')))
+        )
+    except Exception as e:
+        logging.error("Erreur lors du tri des résultats : %s", e)
+        # En cas d'erreur de tri, retourner les résultats non triés mais fonctionnels
+        return filtered_results
+
+
 def do_search(query: str) -> list:
     """
     Effectue une recherche de produits à partir d'un mot-clé en utilisant plusieurs scrapers.
-    Retourne une liste de produits filtrés et triés par prix.
+    Retourne une liste de produits filtrés et triés par pertinence, puis par prix.
     Les scrapers tournent en parallèle sous un délai commun : un site lent ou en erreur
     est simplement écarté, sans jamais retarder les résultats des autres sites.
     """
@@ -198,38 +348,7 @@ def do_search(query: str) -> list:
         executor.shutdown(wait=False)
 
     combined_results = amazon_records + glotelho_records + materielnet_records + leclerc_records + auchan_records
-
-    filtered_results = []
-    seen_urls = set()
-    for record in combined_results:
-        try:
-            # Suppression du filtrage strict sur le prix pour permettre l'affichage de tous les produits
-            # On s'assure juste que les clés minimales existent
-            if not record.get("description"):
-                continue
-
-            product_url = record.get("productURL", "").strip()
-            if product_url:
-                if product_url in seen_urls:
-                    continue
-                seen_urls.add(product_url)
-
-            record = compute_deal_attributes(record, query)
-            filtered_results.append(record)
-        except Exception as e:
-            logging.warning("Erreur lors du traitement d'un résultat : %s", e)
-            continue
-
-    try:
-        # Tri par pertinence décroissante d'abord, puis par prix croissant
-        sorted_results = sorted(
-            filtered_results,
-            key=lambda r: (-r.get("relevance_score", 0), r.get("numeric_price", float('inf')))
-        )
-    except Exception as e:
-        logging.error("Erreur lors du tri des résultats : %s", e)
-        # En cas d'erreur de tri, retourner les résultats non triés mais fonctionnels
-        sorted_results = filtered_results
+    sorted_results = rank_results(combined_results, query)
 
     # En tâche de fond : persist_articles() écrit chaque résultat en base une requête
     # à la fois (jusqu'à plusieurs centaines par recherche), ce qui sur le Postgres
